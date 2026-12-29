@@ -25,7 +25,15 @@ python -m unittest discover -s tests -v
 `inspect OWNER REPO` 独立读取两种证据：
 
 - **仓库操作记录**：先确认仓库公开，再读取已关闭 PR，仅统计确实有合并时间的条目。范围只限指定仓库，不代表账号全部历史或 Pull Shark 档位。
-- **个人页实际展示**：解析个人成就页的真实徽章标记，不用 PR 次数推断授予。不认识的新徽章标识也会保留。
+- **个人页实际展示**：读取徽章标识和卡片上的等级标签，不用 PR 次数推断授予。不认识的新徽章标识也会保留。
+
+例如，个人页标注银级时，终端显示 `Pull Shark (pull-shark) · 银级 x3`。JSON 保留 `profile.visible_badges` 列表，并在 `profile.visible_tiers` 中按徽章标识附上等级：
+
+```json
+{"pull-shark": {"tier": "silver", "label": "x3"}}
+```
+
+只记录卡片颜色与标签相符的铜级 x2、银级 x3、金级 x4。无标签、未知格式或标签冲突时省略该档位，不当作降级。x3 是等级标签，不是 3 个 PR 或 3 次获奖。
 
 默认匿名访问；`--timeout 15` 设置单次请求超时，`--max-pages 3` 限制分页（每页最多 100 条，最高 10 页）。满页达到上限时保守标为部分结果。API 请求失败不会记作零；个人页无可识别标记时标为未知，可能是隐藏、未授予、延迟或页面结构变化。HTML 解析不是 GitHub 稳定 API，未来可能需要调整。
 
@@ -48,16 +56,18 @@ python -m achievement_lab inspect domidoremi github-achievement-lab --use-env-to
 3. 检查差异与测试结果，按仓库正常规则合并；不为成就关闭或绕过保护。
 4. 在[个人成就页](https://github.com/domidoremi?tab=achievements)核验徽章，不把合并次数直接当成已授予成就。
 
-本轮 Goal 有限：交付离线目录/计划与只读核验工具，通过两个实质 PR 展示完整流程，然后复查真实结果。不会为了下一档徽章批量拆分空 PR，也不承诺集齐所有成就。已有的徽章不能计作本轮新获得。
+使用工具遇到问题，可在 [Q&A](https://github.com/domidoremi/github-achievement-lab/discussions/categories/q-a) 提问。请提供 Python 版本、使用的子命令和脱敏后的错误信息，不要附上令牌或私有仓库信息。代码缺陷请提交 [Issue](https://github.com/domidoremi/github-achievement-lab/issues)。
 
-### 本次练习记录
+每个 PR 都应解决实际问题。不会为了下一档徽章批量拆分空 PR，也不承诺集齐所有成就。已有的徽章不能计作新获得。
 
-2026-12-29 UTC 的初始公开页基线为：**Quickdraw、YOLO、Pull Shark（银级，页面标签 x3）**。这些不是本仓库新获得的徽章；本工具只读取徽章标识，不解析级别、数量或授予事件。
+### 练习记录
+
+2026-12-29 UTC 的初始公开页基线为：**Quickdraw、YOLO、Pull Shark（银级，页面标签 x3）**。这些不是本仓库新获得的徽章；当前可见等级也不能证明授予或升级发生的时间。
 
 - [Issue #1](https://github.com/domidoremi/github-achievement-lab/issues/1) → [PR #2](https://github.com/domidoremi/github-achievement-lab/pull/2)：离线目录、计划和测试。四项远端矩阵检查通过后合并，Issue 自动关闭。
-- [Issue #3](https://github.com/domidoremi/github-achievement-lab/issues/3) → [PR #4](https://github.com/domidoremi/github-achievement-lab/pull/4)：只读在线核验及其分页、错误、凭据隔离测试；以 PR 的实际 Checks 和合并状态为准。
+- [Issue #3](https://github.com/domidoremi/github-achievement-lab/issues/3) → [PR #4](https://github.com/domidoremi/github-achievement-lab/pull/4)：只读在线核验及其分页、错误、凭据隔离测试。四项远端检查通过后合并，Issue 自动关闭。
 
-复查时使用上面的 `inspect` 命令查看当前状态。两次实质 PR 是可验证的操作记录，不证明本轮获得新徽章或升级。需要真实协作、受众、支出或历史资格的成就不在本轮自主完成范围内。
+复查时使用上面的 `inspect` 命令查看当前状态。合并记录不能证明已获得新徽章或升级。关于如何核验等级，见 [Issue #5](https://github.com/domidoremi/github-achievement-lab/issues/5)。
 
 ## 哪些路径需要外部条件
 

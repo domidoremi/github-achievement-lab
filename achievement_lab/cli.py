@@ -11,6 +11,8 @@ from .catalog import (
     render_detail, render_plan,
 )
 
+_TIER_NAMES = {"bronze": "铜级", "silver": "银级", "gold": "金级"}
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="GitHub 成就学习工具（不保证授予）")
@@ -62,7 +64,9 @@ def render_inspection(report: dict) -> str:
                 title = find_achievement(slug).title
             except KeyError:
                 title = slug
-            lines.append(f"- {title} ({slug})")
+            tier = profile.get("visible_tiers", {}).get(slug)
+            suffix = f" · {_TIER_NAMES[tier['tier']]} {tier['label']}" if tier else ""
+            lines.append(f"- {title} ({slug}){suffix}")
     else:
         lines.append("未知（未取得可识别徽章标记）；不能据此断定未获得。")
     lines.extend((profile["note"], f"成就页：{profile['url']}", ""))

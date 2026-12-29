@@ -25,6 +25,14 @@ def html_response(value=PROFILE):
     return BytesIO(value.encode("utf-8"))
 
 
+def tier_card(slug, tier, label):
+    return (
+        f'<details data-achievement-slug="{slug}"><summary><img /><div>'
+        f'<span class="Label achievement-tier-label achievement-tier-label--{tier} text-small">'
+        f'{label}</span></div></summary></details>'
+    )
+
+
 def metadata(full_name=FULL_NAME, private=False, **extra):
     return {"full_name": full_name, "private": private, **extra}
 
@@ -66,6 +74,7 @@ class InspectionTests(unittest.TestCase):
             "merged_count": 0, "merged": [], "truncated": False,
         }, report["pull_requests"])
         self.assertEqual(["pull-shark"], report["profile"]["visible_badges"])
+        self.assertEqual({}, report["profile"]["visible_tiers"])
         self.assertEqual("observed", report["profile"]["status"])
         self.assertIn("隐藏", report["profile"]["note"])
         self.assertIn("延迟", report["profile"]["note"])
@@ -288,6 +297,35 @@ class InspectionTests(unittest.TestCase):
         self.assertEqual(["yolo", "future-badge"], report["profile"]["visible_badges"])
         self.assertEqual("observed", report["profile"]["status"])
 
+    def test_visible_tiers_belong_only_to_their_own_badge_cards(self):
+        html = (
+            tier_card("pull-shark", "silver", "x3")
+            + '<details data-achievement-slug="yolo"><summary>YOLO</summary></details>'
+            + '<span class="achievement-tier-label achievement-tier-label--gold">x4</span>'
+            + tier_card("starstruck", "bronze", "x2")
+            + tier_card("galaxy-brain", "gold", "x4")
+        )
+        report, _ = self.observe([json_response(metadata()), json_response([]), html_response(html)])
+        self.assertEqual(["pull-shark", "yolo", "starstruck", "galaxy-brain"],
+                         report["profile"]["visible_badges"])
+        self.assertEqual({
+            "pull-shark": {"tier": "silver", "label": "x3"},
+            "starstruck": {"tier": "bronze", "label": "x2"},
+            "galaxy-brain": {"tier": "gold", "label": "x4"},
+        }, report["profile"]["visible_tiers"])
+
+    def test_unreliable_tiers_are_omitted_without_losing_the_badge(self):
+        pages = {
+            "conflict": tier_card("pull-shark", "silver", "x3") + tier_card("pull-shark", "gold", "x4"),
+            "mismatch": tier_card("pull-shark", "silver", "x2"),
+            "unsupported": tier_card("pull-shark", "platinum", "x5"),
+        }
+        for case, html in pages.items():
+            with self.subTest(case=case):
+                report, _ = self.observe([json_response(metadata()), json_response([]), html_response(html)])
+                self.assertEqual(["pull-shark"], report["profile"]["visible_badges"])
+                self.assertEqual({}, report["profile"]["visible_tiers"])
+
     def test_no_real_marker_or_changed_html_is_unknown_not_no_badges(self):
         pages = ["", "<h1>Pull Shark YOLO</h1>",
                  '<img alt="Achievement: YOLO" src="yolo.png">',
@@ -299,6 +337,7 @@ class InspectionTests(unittest.TestCase):
                 report, _ = self.observe([json_response(metadata()), json_response([]), html_response(page)])
                 self.assertEqual("unknown", report["profile"]["status"])
                 self.assertEqual([], report["profile"]["visible_badges"])
+                self.assertEqual({}, report["profile"]["visible_tiers"])
                 self.assertIn("不能据此断定", " ".join(report["warnings"]))
                 self.assertEqual("complete", report["pull_requests"]["status"])
 
