@@ -55,7 +55,7 @@ python -m achievement_lab inspect domidoremi github-achievement-lab --use-env-to
 2026-12-29 UTC 的初始公开页基线为：**Quickdraw、YOLO、Pull Shark（银级，页面标签 x3）**。这些不是本仓库新获得的徽章；本工具只读取徽章标识，不解析级别、数量或授予事件。
 
 - [Issue #1](https://github.com/domidoremi/github-achievement-lab/issues/1) → [PR #2](https://github.com/domidoremi/github-achievement-lab/pull/2)：离线目录、计划和测试。四项远端矩阵检查通过后合并，Issue 自动关闭。
-- [Issue #3](https://github.com/domidoremi/github-achievement-lab/issues/3)：只读在线核验及其分页、错误、凭据隔离测试；以关联 PR 的实际状态为准。
+- [Issue #3](https://github.com/domidoremi/github-achievement-lab/issues/3) → [PR #4](https://github.com/domidoremi/github-achievement-lab/pull/4)：只读在线核验及其分页、错误、凭据隔离测试；以 PR 的实际 Checks 和合并状态为准。
 
 复查时使用上面的 `inspect` 命令查看当前状态。两次实质 PR 是可验证的操作记录，不证明本轮获得新徽章或升级。需要真实协作、受众、支出或历史资格的成就不在本轮自主完成范围内。
 
