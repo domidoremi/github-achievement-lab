@@ -15,6 +15,7 @@ from .catalog import ELIGIBILITY_NOTE
 _OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\Z")
 _REPOSITORY = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
 _BADGE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+_TIER_LABELS = {"bronze": "x2", "silver": "x3", "gold": "x4"}
 _MAX_RESPONSE_BYTES = 5_000_000
 _USER_AGENT = f"github-achievement-lab/{__version__}"
 _PROFILE_NOTE = (
@@ -43,13 +44,60 @@ class _BadgeParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.slugs = []
         self._seen = set()
+        self._cards = []
+        self._summary = None
+        self._label = None
+        self._tiers = {}
 
     def handle_starttag(self, tag, attrs):
-        for name, value in attrs:
-            if name == "data-achievement-slug" and value and _BADGE.fullmatch(value):
-                if value not in self._seen:
-                    self._seen.add(value)
-                    self.slugs.append(value)
+        attributes = dict(attrs)
+        slug = attributes.get("data-achievement-slug")
+        if not slug or not _BADGE.fullmatch(slug):
+            slug = None
+        elif slug not in self._seen:
+            self._seen.add(slug)
+            self.slugs.append(slug)
+
+        # Only trust the label inside the same card's summary, not the sidebar.
+        self._label = None
+        if tag == "details":
+            self._cards.append(slug)
+            self._summary = None
+        elif tag == "summary" and self._cards:
+            self._summary = self._cards[-1]
+        elif tag == "span" and self._summary:
+            classes = (attributes.get("class") or "").split()
+            if "achievement-tier-label" in classes:
+                tiers = [c.removeprefix("achievement-tier-label--") for c in classes
+                         if c.startswith("achievement-tier-label--")]
+                self._label = (tiers[0] if len(tiers) == 1 else None, "")
+
+    def handle_data(self, data):
+        if self._label is not None:
+            tier, text = self._label
+            self._label = (tier, text + data)
+
+    def handle_endtag(self, tag):
+        if tag == "span" and self._summary and self._label is not None:
+            tier, text = self._label
+            # Conflicting labels (including duplicate cards) are not evidence.
+            if _TIER_LABELS.get(tier) != text.strip():
+                tier = None
+            self._tiers.setdefault(self._summary, set()).add(tier)
+        self._label = None
+        if tag in {"summary", "details"}:
+            self._summary = None
+        if tag == "details" and self._cards:
+            self._cards.pop()
+
+    @property
+    def visible_tiers(self):
+        result = {}
+        for slug, tiers in self._tiers.items():
+            if len(tiers) == 1 and None not in tiers:
+                tier, = tiers
+                result[slug] = {"tier": tier, "label": _TIER_LABELS[tier]}
+        return result
 
 
 def _validate_inputs(owner, repo, timeout, max_pages, token):
@@ -207,7 +255,7 @@ def inspect_github(owner, repo, *, timeout=15.0, max_pages=3, token=None) -> dic
             "status": "unknown", "public": None,
         },
         "profile": {
-            "url": profile_url, "status": "unknown", "visible_badges": [],
+            "url": profile_url, "status": "unknown", "visible_badges": [], "visible_tiers": {},
             "note": _PROFILE_NOTE,
         },
         "pull_requests": {
@@ -260,7 +308,9 @@ def inspect_github(owner, repo, *, timeout=15.0, max_pages=3, token=None) -> dic
         parser.feed(page)
         parser.close()
         if parser.slugs:
-            report["profile"].update(status="observed", visible_badges=parser.slugs)
+            report["profile"].update(
+                status="observed", visible_badges=parser.slugs, visible_tiers=parser.visible_tiers,
+            )
         else:
             report["warnings"].append(
                 "个人成就页：未找到可识别徽章标记；可能未展示或页面结构变化，不能据此断定未获得。"

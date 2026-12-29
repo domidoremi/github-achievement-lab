@@ -47,8 +47,18 @@ class InspectCliTests(unittest.TestCase):
         self.assertIn("个人页实际展示：", output.splitlines())
         inspect.assert_called_once_with("octocat", "lab", timeout=15.0, max_pages=3, token=None)
 
+    def test_tier_is_displayed_only_for_the_matching_badge(self):
+        report = snapshot()
+        report["profile"]["visible_tiers"] = {"pull-shark": {"tier": "silver", "label": "x3"}}
+        with patch("achievement_lab.inspection.inspect_github", return_value=report):
+            code, output, error = self.invoke("octocat", "lab")
+        self.assertEqual(0, code, error)
+        self.assertIn("- Pull Shark (pull-shark) · 银级 x3", output.splitlines())
+        self.assertIn("- future-badge (future-badge)", output.splitlines())
+
     def test_json_matches_the_underlying_snapshot(self):
         report = snapshot()
+        report["profile"]["visible_tiers"] = {"pull-shark": {"tier": "gold", "label": "x4"}}
         with patch("achievement_lab.inspection.inspect_github", return_value=report):
             code, output, error = self.invoke("octocat", "lab", "--json")
         self.assertEqual(0, code, error)
