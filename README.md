@@ -27,6 +27,17 @@ python -m unittest discover -s tests -v
 - **仓库操作记录**：先确认仓库公开，再读取已关闭 PR，仅统计确实有合并时间的条目。范围只限指定仓库，不代表账号全部历史或 Pull Shark 档位。
 - **个人页实际展示**：读取徽章标识和卡片上的等级标签，不用 PR 次数推断授予。不认识的新徽章标识也会保留。
 
+假设某仓库合并了 5 个 PR，其中 2 个由仓库所有者提交，2 个由其他人提交，另有 1 个缺少作者信息。终端会显示：
+
+```text
+本仓库已合并 PR：5；不代表账号全部历史或个人成就档位。
+其中可确认由仓库所有者提交：2；作者不明：1。
+```
+
+`--json` 的 `pull_requests` 保留仓库总数 `merged_count`，新增 `owner_authored_count`（作者登录名与 `OWNER` 相同，忽略大小写）和 `unknown_author_count`（作者不明）。统计时按 PR 编号去重，依据是提交者的登录名，与执行合并的账号无关。
+
+分页不完整时，`status` 为 `partial`，三项数字都是下限；未成功读取任何一页时，`status` 为 `unknown`，三项均为 `null`。
+
 例如，个人页标注银级时，终端显示 `Pull Shark (pull-shark) · 银级 x3`。JSON 保留 `profile.visible_badges` 列表，并在 `profile.visible_tiers` 中按徽章标识附上等级：
 
 ```json
