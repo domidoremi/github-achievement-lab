@@ -71,7 +71,8 @@ class InspectionTests(unittest.TestCase):
         }, report["repository"])
         self.assertEqual({
             "status": "complete", "scope": "repository_only", "pages_examined": 1,
-            "merged_count": 0, "merged": [], "truncated": False,
+            "merged_count": 0, "owner_authored_count": 0, "unknown_author_count": 0,
+            "merged": [], "truncated": False,
         }, report["pull_requests"])
         self.assertEqual(["pull-shark"], report["profile"]["visible_badges"])
         self.assertEqual({}, report["profile"]["visible_tiers"])
@@ -163,12 +164,29 @@ class InspectionTests(unittest.TestCase):
         }, pulls["merged"][-1])
         self.assertIn("page=2", opener.call_args_list[2].args[0].full_url)
 
+    def test_authorship_uses_the_pr_author_not_the_merger(self):
+        page = [
+            pull(1, user="OcToCaT"), pull(2),
+            {**pull(3, user="alice"), "merged_by": {"login": OWNER}},
+            pull(4, user=None), pull(5, user="bob"), pull(6, merged=False),
+        ]
+        report, opener = self.observe([json_response(metadata()), json_response(page), html_response()])
+        pulls = report["pull_requests"]
+        self.assertEqual(5, pulls["merged_count"])
+        self.assertEqual(2, pulls["owner_authored_count"])
+        self.assertEqual(1, pulls["unknown_author_count"])
+        self.assertEqual("OcToCaT", pulls["merged"][0]["author"])
+        self.assertEqual(3, opener.call_count)
+
     def test_duplicate_pr_numbers_across_pages_count_once(self):
         report, _ = self.observe([
             json_response(metadata()), json_response([pull(n) for n in range(1, 101)]),
-            json_response([pull(1), pull(101)]), html_response(),
+            json_response([pull(1), pull(101, user=None)]), html_response(),
         ])
-        self.assertEqual(101, report["pull_requests"]["merged_count"])
+        pulls = report["pull_requests"]
+        self.assertEqual(101, pulls["merged_count"])
+        self.assertEqual(100, pulls["owner_authored_count"])
+        self.assertEqual(1, pulls["unknown_author_count"])
 
     def test_page_limit_is_explicitly_partial_even_if_last_page_might_be_final(self):
         report, opener = self.observe([
@@ -178,6 +196,8 @@ class InspectionTests(unittest.TestCase):
         pulls = report["pull_requests"]
         self.assertEqual("partial", pulls["status"])
         self.assertEqual(100, pulls["merged_count"])
+        self.assertEqual(100, pulls["owner_authored_count"])
+        self.assertEqual(0, pulls["unknown_author_count"])
         self.assertEqual(1, pulls["pages_examined"])
         self.assertTrue(pulls["truncated"])
         self.assertIn("分页上限", " ".join(report["warnings"]))
@@ -185,7 +205,7 @@ class InspectionTests(unittest.TestCase):
 
     def test_second_page_failure_preserves_observed_prs_and_never_retries(self):
         report, opener = self.observe([
-            json_response(metadata()), json_response([pull(n) for n in range(1, 101)]),
+            json_response(metadata()), json_response([pull(1, user=None)] + [pull(n) for n in range(2, 101)]),
             http_error(429), html_response(),
         ])
         pulls = report["pull_requests"]
@@ -194,6 +214,8 @@ class InspectionTests(unittest.TestCase):
         self.assertEqual(1, pulls["pages_examined"])
         self.assertEqual(100, pulls["merged_count"])
         self.assertEqual(100, len(pulls["merged"]))
+        self.assertEqual(99, pulls["owner_authored_count"])
+        self.assertEqual(1, pulls["unknown_author_count"])
         self.assertEqual("observed", report["profile"]["status"])
         self.assertEqual(4, opener.call_count)
 
@@ -210,6 +232,8 @@ class InspectionTests(unittest.TestCase):
         report, _ = self.observe([json_response(metadata()), http_error(404), html_response()])
         self.assertEqual("unknown", report["pull_requests"]["status"])
         self.assertIsNone(report["pull_requests"]["merged_count"])
+        self.assertIsNone(report["pull_requests"]["owner_authored_count"])
+        self.assertIsNone(report["pull_requests"]["unknown_author_count"])
         self.assertEqual(0, report["pull_requests"]["pages_examined"])
         self.assertEqual("observed", report["profile"]["status"])
 

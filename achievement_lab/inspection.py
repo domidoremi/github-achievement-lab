@@ -261,6 +261,7 @@ def inspect_github(owner, repo, *, timeout=15.0, max_pages=3, token=None) -> dic
         "pull_requests": {
             "status": "unknown", "scope": "repository_only",
             "pages_examined": 0, "merged_count": None,
+            "owner_authored_count": None, "unknown_author_count": None,
             "merged": [], "truncated": False,
         },
         "warnings": [],
@@ -295,13 +296,23 @@ def inspect_github(owner, repo, *, timeout=15.0, max_pages=3, token=None) -> dic
                     if item["number"] not in seen_numbers:
                         seen_numbers.add(item["number"])
                         pulls["merged"].append(item)
-                pulls["merged_count"] = len(pulls["merged"])
                 if len(value) < 100:
                     pulls.update(status="complete", truncated=False)
                     break
             else:
                 pulls.update(status="partial", truncated=True)
                 report["warnings"].append("仓库 PR：已达到分页上限；结果可能遗漏，请增大 max_pages（最高 10）。")
+            if pulls["pages_examined"]:
+                # Count only validated, deduplicated PRs and keep the original logins intact.
+                authors = [
+                    item["author"].casefold() if item["author"] is not None else None
+                    for item in pulls["merged"]
+                ]
+                pulls.update(
+                    merged_count=len(authors),
+                    owner_authored_count=authors.count(owner.casefold()),
+                    unknown_author_count=authors.count(None),
+                )
     try:
         page = _read_text(profile_url, timeout)
         parser = _BadgeParser()

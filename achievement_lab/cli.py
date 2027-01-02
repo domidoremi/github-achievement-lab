@@ -36,6 +36,13 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _count_label(pulls: dict, field: str) -> str:
+    value = pulls[field]
+    if pulls["status"] == "unknown" or value is None:
+        return "未知"
+    return f"至少 {value}" if pulls["status"] == "partial" else str(value)
+
+
 def render_inspection(report: dict) -> str:
     repository = report["repository"]
     profile = report["profile"]
@@ -46,13 +53,17 @@ def render_inspection(report: dict) -> str:
     else:
         visibility = "未知"
     lines.append(f"仓库可见性：{visibility}")
-    if pulls["status"] == "complete":
-        count = str(pulls["merged_count"])
-    elif pulls["status"] == "partial":
-        count = f"至少 {pulls['merged_count']}（结果不完整）"
-    else:
-        count = "未知（未成功核验，不能记作零）"
+    count = _count_label(pulls, "merged_count")
+    if pulls["status"] == "partial":
+        count += "（结果不完整）"
+    elif pulls["status"] == "unknown":
+        count += "（未成功核验，不能记作零）"
     lines.append(f"本仓库已合并 PR：{count}；不代表账号全部历史或个人成就档位。")
+    if "owner_authored_count" in pulls:
+        lines.append(
+            f"其中可确认由仓库所有者提交：{_count_label(pulls, 'owner_authored_count')}；"
+            f"作者不明：{_count_label(pulls, 'unknown_author_count')}。"
+        )
     for pull in pulls["merged"][:10]:
         lines.append(f"- PR #{pull['number']}：{pull['url']}")
     if len(pulls["merged"]) > 10:

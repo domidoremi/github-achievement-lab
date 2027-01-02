@@ -47,6 +47,24 @@ class InspectCliTests(unittest.TestCase):
         self.assertIn("个人页实际展示：", output.splitlines())
         inspect.assert_called_once_with("octocat", "lab", timeout=15.0, max_pages=3, token=None)
 
+    def test_author_counts_follow_the_repository_page_status(self):
+        for status, expected in (
+            ("complete", "可确认由仓库所有者提交：2；作者不明：1"),
+            ("partial", "可确认由仓库所有者提交：至少 2；作者不明：至少 1"),
+            ("unknown", "可确认由仓库所有者提交：未知；作者不明：未知"),
+        ):
+            with self.subTest(status=status):
+                unknown = status == "unknown"
+                report = snapshot(status=status, count=None if unknown else 5)
+                report["pull_requests"].update(
+                    owner_authored_count=None if unknown else 2,
+                    unknown_author_count=None if unknown else 1,
+                )
+                with patch("achievement_lab.inspection.inspect_github", return_value=report):
+                    code, output, error = self.invoke("octocat", "lab")
+                self.assertEqual(0 if status == "complete" else 1, code, error)
+                self.assertIn(expected, output)
+
     def test_tier_is_displayed_only_for_the_matching_badge(self):
         report = snapshot()
         report["profile"]["visible_tiers"] = {"pull-shark": {"tier": "silver", "label": "x3"}}
@@ -57,7 +75,8 @@ class InspectCliTests(unittest.TestCase):
         self.assertIn("- future-badge (future-badge)", output.splitlines())
 
     def test_json_matches_the_underlying_snapshot(self):
-        report = snapshot()
+        report = snapshot(count=5)
+        report["pull_requests"].update(owner_authored_count=2, unknown_author_count=1)
         report["profile"]["visible_tiers"] = {"pull-shark": {"tier": "gold", "label": "x4"}}
         with patch("achievement_lab.inspection.inspect_github", return_value=report):
             code, output, error = self.invoke("octocat", "lab", "--json")
